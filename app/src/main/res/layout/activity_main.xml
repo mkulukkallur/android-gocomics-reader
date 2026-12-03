@@ -1,0 +1,152 @@
+<?xml version="1.0" encoding="utf-8"?>
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/root"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="#121A23"
+    android:fitsSystemWindows="true">
+
+    <!-- Off-screen page loader used by the reader. Kept INVISIBLE (not GONE) so it still lays out and runs JS. -->
+    <WebView
+        android:id="@+id/loader"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:visibility="invisible" />
+
+    <!-- ===== Browse mode: the real GoComics site (sign-in, My Comics, A-Z) ===== -->
+    <LinearLayout
+        android:id="@+id/browseContainer"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:orientation="vertical">
+
+        <HorizontalScrollView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:background="#1E2A38"
+            android:scrollbars="none">
+
+            <LinearLayout
+                android:layout_width="wrap_content"
+                android:layout_height="48dp"
+                android:gravity="center_vertical"
+                android:orientation="horizontal"
+                android:paddingStart="4dp"
+                android:paddingEnd="4dp">
+
+                <Button android:id="@+id/btnMyComics" style="@style/BarButton" android:text="My Comics" />
+                <Button android:id="@+id/btnAtoZ" style="@style/BarButton" android:text="A–Z" />
+                <Button android:id="@+id/btnResume" style="@style/BarButton" android:text="Resume" />
+                <Button android:id="@+id/btnSignIn" style="@style/BarButton" android:text="Sign in" />
+                <Button android:id="@+id/btnAccount" style="@style/BarButton" android:text="Account" />
+            </LinearLayout>
+        </HorizontalScrollView>
+
+        <FrameLayout
+            android:layout_width="match_parent"
+            android:layout_height="0dp"
+            android:layout_weight="1">
+
+            <WebView
+                android:id="@+id/browser"
+                android:layout_width="match_parent"
+                android:layout_height="match_parent" />
+
+            <ProgressBar
+                android:id="@+id/browseProgress"
+                style="@android:style/Widget.Material.ProgressBar.Horizontal"
+                android:layout_width="match_parent"
+                android:layout_height="4dp"
+                android:indeterminate="true"
+                android:visibility="gone" />
+
+            <Button
+                android:id="@+id/btnOpenReader"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_gravity="bottom|end"
+                android:layout_margin="20dp"
+                android:background="@drawable/pill"
+                android:elevation="6dp"
+                android:paddingStart="22dp"
+                android:paddingEnd="22dp"
+                android:text="Read this comic"
+                android:textAllCaps="false"
+                android:textColor="#121A23"
+                android:textSize="16sp"
+                android:textStyle="bold"
+                android:visibility="gone" />
+        </FrameLayout>
+    </LinearLayout>
+
+    <!-- ===== Reader mode: just the strip, zoomable ===== -->
+    <FrameLayout
+        android:id="@+id/readerContainer"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:background="#FFFFFF"
+        android:visibility="gone">
+
+        <com.personal.gocomicsreader.ZoomImageView
+            android:id="@+id/comicImage"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent" />
+
+        <ProgressBar
+            android:id="@+id/readerProgress"
+            android:layout_width="48dp"
+            android:layout_height="48dp"
+            android:layout_gravity="center"
+            android:visibility="gone" />
+
+        <TextView
+            android:id="@+id/readerMessage"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_gravity="center"
+            android:gravity="center"
+            android:padding="32dp"
+            android:textColor="#444444"
+            android:textSize="16sp"
+            android:visibility="gone" />
+
+        <LinearLayout
+            android:id="@+id/readerTopBar"
+            android:layout_width="match_parent"
+            android:layout_height="52dp"
+            android:layout_gravity="top"
+            android:background="#E61E2A38"
+            android:gravity="center_vertical"
+            android:orientation="horizontal">
+
+            <Button android:id="@+id/btnBack" style="@style/BarButton" android:text="‹ Comics" />
+
+            <TextView
+                android:id="@+id/readerTitle"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:ellipsize="end"
+                android:gravity="center"
+                android:maxLines="2"
+                android:textColor="#FFFFFF"
+                android:textSize="14sp" />
+
+            <Button android:id="@+id/btnWeb" style="@style/BarButton" android:text="Web" />
+        </LinearLayout>
+
+        <LinearLayout
+            android:id="@+id/readerBottomBar"
+            android:layout_width="match_parent"
+            android:layout_height="56dp"
+            android:layout_gravity="bottom"
+            android:background="#E61E2A38"
+            android:gravity="center"
+            android:orientation="horizontal">
+
+            <Button android:id="@+id/btnPrev" style="@style/NavButton" android:text="‹ Prev" />
+            <Button android:id="@+id/btnDate" style="@style/NavButton" android:layout_weight="1.4" android:text="Date" />
+            <Button android:id="@+id/btnNext" style="@style/NavButton" android:text="Next ›" />
+        </LinearLayout>
+    </FrameLayout>
+</FrameLayout>
