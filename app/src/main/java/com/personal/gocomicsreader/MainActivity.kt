@@ -38,7 +38,8 @@ class MainActivity : Activity() {
 
     companion object {
         const val BASE = "https://www.gocomics.com"
-        const val MY_COMICS = "$BASE/mycomics"
+        /** Your favorites live at /profile/<name>/comics; the name is asked once and kept on the phone. */
+        fun myComicsUrl(profile: String) = "$BASE/profile/${android.net.Uri.encode(profile)}/comics"
         val STRIP_RE = Regex("^https?://(?:www\\.)?gocomics\\.com/([a-z0-9-]+)/(\\d{4})/(\\d{2})/(\\d{2})")
 
         // Ad / tracking hosts: requests to these get an empty response (pages load faster, no popups).
@@ -90,7 +91,42 @@ class MainActivity : Activity() {
             })()
         """
 
-        const val HAS_COMIC_JS = """(function(){ return !!document.querySelector('img[class*="comic__image"]'); })()"""
+        /**
+         * Defines window.gcrTarget(img): the dated strip URL for a strip image, also on feed pages
+         * such as My Comics, where each strip sits in a "comicViewer" block with its comic's link.
+         * Also makes a tap on a strip open it (in the reader, via shouldOverrideUrlLoading).
+         */
+        const val BROWSE_HELPERS_JS = """
+            (function(){
+              if (window.gcrTarget) return;
+              window.gcrTarget = function(img){
+                var m = /for ([A-Z][a-z]+ \d{1,2}, \d{4})\s*$/.exec(img.alt || ''); if (!m) return null;
+                var d = new Date(m[1]); if (isNaN(d)) return null;
+                var box = img.closest('[class*="comicViewer"]'), slug = null;
+                if (box) { var links = box.querySelectorAll('a[href]');
+                  for (var i = 0; i < links.length && !slug; i++) {
+                    var h = links[i].getAttribute('href'); if (/^\/[a-z0-9-]+$/.test(h)) slug = h; } }
+                if (!slug) { var p = /^\/([a-z0-9-]+)\/?$/.exec(location.pathname); if (p) slug = '/' + p[1]; }
+                if (!slug) return null;
+                return location.origin + slug + '/' + d.getFullYear() + '/' +
+                  ('0' + (d.getMonth() + 1)).slice(-2) + '/' + ('0' + d.getDate()).slice(-2);
+              };
+              document.addEventListener('click', function(e){
+                var b = e.target.closest && e.target.closest('[class*="lightboxTrigger"]');
+                var img = b && b.querySelector('img[class*="comic__image"]');
+                var t = img && window.gcrTarget(img);
+                if (t) { e.preventDefault(); e.stopPropagation(); location.href = t; }
+              }, true);
+            })()
+        """
+
+        /** URL the "Read this comic" button opens: the first strip on the page, or "" if none. */
+        const val COMIC_TARGET_JS = """
+            (function(){
+              var img = document.querySelector('img[class*="comic__image"]'); if (!img) return '';
+              return (window.gcrTarget && window.gcrTarget(img)) || location.href;
+            })()
+        """
     }
 
     private lateinit var browser: WebView
@@ -127,6 +163,8 @@ class MainActivity : Activity() {
 
     /** When true, a strip URL opened in Browse stays there (user tapped "Web" in the reader). */
     private var allowStripInBrowser = false
+    private var wasOnSignIn = false
+    private var readerTarget: String? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -162,7 +200,10 @@ class MainActivity : Activity() {
         browser.webViewClient = BrowseClient()
         loader.webViewClient = LoaderClient()
 
-        findViewById<Button>(R.id.btnMyComics).setOnClickListener { browse(MY_COMICS) }
+        findViewById<Button>(R.id.btnMyComics).apply {
+            setOnClickListener { openMyComics() }
+            setOnLongClickListener { askProfileName(); true } // long-press to change the profile name
+        }
         findViewById<Button>(R.id.btnAtoZ).setOnClickListener { browse("$BASE/comics/a-to-z") }
         findViewById<Button>(R.id.btnSignIn).setOnClickListener { browse("$BASE/sign-in") }
         findViewById<Button>(R.id.btnAccount).setOnClickListener { browse("$BASE/account") }
@@ -171,7 +212,7 @@ class MainActivity : Activity() {
             if (last != null) openReader(last)
             else Toast.makeText(this, "Open a comic first", Toast.LENGTH_SHORT).show()
         }
-        btnOpenReader.setOnClickListener { browser.url?.let { openReader(it) } }
+        btnOpenReader.setOnClickListener { (readerTarget ?: browser.url)?.let { openReader(it) } }
 
         findViewById<Button>(R.id.btnBack).setOnClickListener { showBrowse() }
         findViewById<Button>(R.id.btnWeb).setOnClickListener {
@@ -191,7 +232,7 @@ class MainActivity : Activity() {
         comicImage.onTap = { toggleBars() }
 
         if (savedInstanceState != null) browser.restoreState(savedInstanceState)
-        else browser.loadUrl(MY_COMICS)
+        else browser.loadUrl(prefs.getString("profile", null)?.let { myComicsUrl(it) } ?: "$BASE/sign-in")
         main.post(comicDetector)
     }
 
@@ -225,6 +266,32 @@ class MainActivity : Activity() {
         browser.loadUrl(url)
     }
 
+    private fun openMyComics() {
+        val profile = prefs.getString("profile", null)
+        if (profile == null) askProfileName() else browse(myComicsUrl(profile))
+    }
+
+    private fun askProfileName() {
+        val input = android.widget.EditText(this).apply {
+            hint = "e.g. the name in gocomics.com/profile/NAME"
+            setText(prefs.getString("profile", ""))
+            setSingleLine()
+        }
+        android.app.AlertDialog.Builder(this)
+            .setTitle("Your GoComics profile name")
+            .setMessage("My Comics opens gocomics.com/profile/<name>/comics. Long-press My Comics to change it later.")
+            .setView(input)
+            .setPositiveButton("Save") { _, _ ->
+                val name = input.text.toString().trim().trim('/')
+                if (name.isNotEmpty()) {
+                    prefs.edit().putString("profile", name).apply()
+                    browse(myComicsUrl(name))
+                }
+            }
+            .setNegativeButton("Cancel", null)
+            .show()
+    }
+
     private fun showBrowse() {
         inReader = false
         loadToken++ // cancel any pending reader load
@@ -240,14 +307,17 @@ class MainActivity : Activity() {
                 "if(!s){s=document.createElement('style');s.id='gcr-clean';(document.head||document.documentElement).appendChild(s);}" +
                 "s.textContent='$css';})()", null
         )
+        if (w === browser) w.evaluateJavascript(BROWSE_HELPERS_JS, null)
     }
 
     /** Shows the "Read this comic" button while the browser page contains a strip. */
     private val comicDetector = object : Runnable {
         override fun run() {
             if (!inReader && !isFinishing) {
-                browser.evaluateJavascript(HAS_COMIC_JS) { v ->
-                    btnOpenReader.visibility = if (v == "true") View.VISIBLE else View.GONE
+                browser.evaluateJavascript(COMIC_TARGET_JS) { v ->
+                    val target = try { org.json.JSONTokener(v ?: "null").nextValue() as? String } catch (e: Exception) { null }
+                    readerTarget = target?.takeIf { it.startsWith("http") }
+                    btnOpenReader.visibility = if (readerTarget != null) View.VISIBLE else View.GONE
                 }
             }
             main.postDelayed(this, 1500)
@@ -281,6 +351,15 @@ class MainActivity : Activity() {
         // Fires for in-page (single-page-app) navigation too, which shouldOverrideUrlLoading misses.
         override fun doUpdateVisitedHistory(view: WebView, url: String, isReload: Boolean) {
             injectCss(view)
+            // Just finished signing in (left the sign-in page for another GoComics page): go to My Comics.
+            val onSignIn = url.contains("/sign-in") || url.contains("/sign-up")
+            if (wasOnSignIn && !onSignIn && url.startsWith(BASE)) {
+                wasOnSignIn = false
+                main.post { openMyComics() }
+                return
+            }
+            // Pages on an outside sign-in provider don't reset the flag.
+            if (onSignIn || url.startsWith(BASE)) wasOnSignIn = onSignIn
             if (!inReader && !allowStripInBrowser && STRIP_RE.containsMatchIn(url)) {
                 if (view.canGoBack()) view.goBack()
                 openReader(url)

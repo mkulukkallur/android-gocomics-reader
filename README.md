@@ -66,5 +66,6 @@ GoComics can change its page markup. The selectors live at the top of
 - `EXTRACT_JS` finds the strip image (`img[class*="comic__image"]`), the prev/next links
   (`a[class*="controls__button_previous|next"]`), and the date (from the image's alt text).
 - `CLEAN_CSS` hides clutter in browse mode.
-- `MY_COMICS` is the start page (`/mycomics`). If your favorites live somewhere else after you
-  sign in, change it there.
+- My Comics opens `gocomics.com/profile/<name>/comics`. The app asks for your profile name the
+  first time (or right after you sign in) and keeps it on the phone. Long-press **My Comics** to
+  change it.
